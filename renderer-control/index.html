@@ -1,0 +1,889 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>小鱿-HUD 控制面板</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 16px; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    .row { margin: 10px 0; }
+    label { display: inline-block; width: 120px; }
+    input[type=text], input[type=number] { width: 160px; padding: 6px; }
+    button { padding: 6px 10px; margin-right: 8px; }
+    .hint { color: #666; font-size: 12px; }
+    #canvasWrap { border: 1px solid #ccc; width: 960px; height: 540px; position: relative; background: #111; overflow: hidden; }
+    #canvas {
+    position: absolute;
+    inset: 0;
+    background: #222;
+  }
+  /* 参照背景：来自项目 asset/background.png */
+  #canvas.ref-on {
+    background: url('../asset/background.png') center / contain no-repeat #222;
+  }
+  /* 滑块开关样式 */
+  .label { margin-right: 8px; color: var(--ow-accent); user-select: none; }
+  .switch { position: relative; display: inline-block; width: 48px; height: 24px; vertical-align: middle; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: var(--ow-border); transition: 0.2s; border-radius: 999px; box-shadow: inset 0 0 2px rgba(0,0,0,.5); }
+  .slider:before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; top: 3px; background: #fff; transition: 0.2s; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  .switch input:checked + .slider { background: var(--ow-accent); box-shadow: 0 0 6px rgba(255,204,0,.6); }
+  .switch input:checked + .slider:before { transform: translateX(24px); }
+    .item { position: absolute; border: 1px dashed rgba(255,255,255,.35); cursor: move; }
+    .item img { display:block; width:100%; height:100%; object-fit: contain; }
+    .item.selected { border-color: #00aaff; box-shadow: 0 0 0 1px #00aaff; }
+    #layersList { max-height: 160px; overflow:auto; border:1px solid var(--ow-border); padding:8px; background: var(--ow-input-bg); }
+    #layersList div { padding:6px 8px; cursor:pointer; color: var(--ow-text); border-radius: 6px; }
+    #layersList div:hover { background: rgba(255,255,255,.06); }
+    body.light #layersList div:hover { background: rgba(0,0,0,.06); }
+    #layersList div.active { background: rgba(255,255,255,.12); border-left: 3px solid var(--ow-accent); }
+    body.light #layersList div.active { background: rgba(0,0,0,.06); border-left: 3px solid var(--ow-accent); }
+    /* 隐藏数值输入行 */
+    #propsRow { display: none; }
+  /* Overwatch UI theme */
+  :root {
+    --ow-bg: #0e141b;
+    --ow-panel: #171f29;
+    --ow-border: #2a3440;
+    --ow-accent: rgb(239, 100, 21); /* 主题黄色 */
+    --ow-text: #e9edf1;
+    --ow-muted: #9aa8b2;
+    --ow-input-bg: #0f1720;
+  }
+  body { background: var(--ow-bg); color: var(--ow-text); }
+  /* 白天模式：把黑色变成白色，黄色保持不变 */
+  body.light {
+    --ow-bg: #ffffff;
+    --ow-panel: #ffffff;
+    --ow-border: #d7dee8;
+    --ow-text: #1b1b1b;
+    --ow-muted: #5a6670;
+    --ow-input-bg: #ffffff;
+  }
+  h1 { color: var(--ow-accent); letter-spacing: 0.5px; text-transform: uppercase; font-weight: 700; }
+  .row { background: var(--ow-panel); border: 1px solid var(--ow-border); border-radius: 12px; padding: 10px 12px; margin: 14px 0; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  label { color: var(--ow-muted); }
+  input[type=text], input[type=number], select { background: var(--ow-input-bg); border: 1px solid var(--ow-border); color: var(--ow-text); border-radius: 8px; }
+  button { background: var(--ow-accent); color: #1b1b1b; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 600; }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  #canvasWrap { border: 1px solid var(--ow-border); background: repeating-linear-gradient(0deg, #121a22, #121a22 28px, #16202b 28px, #16202b 56px); }
+  body.light #canvasWrap { background: repeating-linear-gradient(0deg, #f7f7f7, #f7f7f7 28px, #efefef 28px, #efefef 56px); }
+  #layersList { background: var(--ow-input-bg); border: 1px solid var(--ow-border); }
+  .item.selected { border-color: var(--ow-accent); box-shadow: 0 0 0 1px var(--ow-accent), 0 0 0 2px rgba(249,160,27,.35); }
+  .moveable-control { background: var(--ow-accent); border-color: #fff; }
+  .moveable-line { background: var(--ow-accent); }
+  .hint { color: var(--ow-muted); }
+   /* 产品级布局 */
+   .app-shell { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+   @media (max-width: 1200px) {
+     .app-shell { grid-template-columns: 1fr; }
+     .sidebar { position: static; }
+   }
+   .sidebar { position: sticky; top: 8px; }
+   .workspace-toolbar { display: flex; gap: 8px; align-items: center; }
+   .statusbar { margin-top: 8px; padding: 8px 12px; background: var(--ow-panel); border: 1px solid var(--ow-border); border-radius: 10px; color: var(--ow-muted); }
+   .no-grid #canvasWrap { background: var(--ow-panel); }
+   #toast { position: fixed; right: 16px; bottom: 16px; background: var(--ow-panel); border: 1px solid var(--ow-border); color: var(--ow-text); padding: 8px 12px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.45); opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+    /* 顶部右侧主题切换按钮 */
+    .header-actions { position: fixed; top: 12px; right: 16px; z-index: 50; }
+    #btnThemeToggle { background: var(--ow-panel); color: var(--ow-text); border: 1px solid var(--ow-border); border-radius: 20px; padding: 6px 10px; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+    #btnThemeToggle:hover { filter: brightness(1.08); }
+    .header-link { background: var(--ow-panel); color: var(--ow-text); border: 1px solid var(--ow-border); border-radius: 20px; padding: 6px 10px; margin-right: 8px; text-decoration: none; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+    .header-link:hover { filter: brightness(1.08); }
+    /* 预设列表样式 */
+    .preset-list { background: var(--ow-input-bg); border: 1px solid var(--ow-border); border-radius: 8px; padding: 6px; max-height: 160px; overflow: auto; }
+    .preset-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+    .preset-row:hover { background: rgba(255,255,255,.06); }
+    body.light .preset-row:hover { background: rgba(0,0,0,.06); }
+    .preset-row .name { color: var(--ow-text); flex: 1; }
+    .preset-row .del { background: transparent; color: var(--ow-text); border: 1px solid var(--ow-border); border-radius: 6px; padding: 4px 8px; }
+    .preset-row .del:hover { background: var(--ow-panel); }
+    
+    /* 预设选项卡样式 */
+    .preset-tab { background: var(--ow-input-bg); color: var(--ow-muted); border: 1px solid var(--ow-border); border-radius: 6px; padding: 6px 12px; font-size: 12px; }
+    .preset-tab:hover { background: var(--ow-panel); }
+    .preset-tab.active { background: var(--ow-accent); color: #1b1b1b; }
+    
+    /* 模态框样式 */
+    .modal { position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.7); }
+    .modal-content { background-color: var(--ow-panel); margin: 5% auto; padding: 20px; border: 1px solid var(--ow-border); border-radius: 12px; width: 90%; max-width: 500px; position: relative; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+    .modal-close { color: var(--ow-muted); float: right; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 1; }
+    .modal-close:hover { color: var(--ow-accent); }
+    .modal h2 { color: var(--ow-accent); margin: 0 0 16px 0; text-align: center; }
+    .modal-body { text-align: center; }
+    .appreciation-img { max-width: 100%; height: auto; border-radius: 8px; margin-bottom: 16px; }
+    .modal p { color: var(--ow-text); margin: 0; }
+    </style>
+  <!-- Moveable：拖拽/缩放/句柄/等比例 -->
+  <script src="https://unpkg.com/moveable/dist/moveable.min.js"></script>
+</head>
+<body>
+  <h1>小鱿-HUD 控制面板</h1>
+  <div class="header-actions">
+    <a class="header-link" id="linkOfficial" href="#">官网</a>
+    <a class="header-link" id="linkAuthor" href="#">作者</a>
+    <button class="header-link" id="btnAppreciation">赞赏支持</button>
+    <button id="btnThemeToggle" title="切换主题">🌙</button>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+  <div class="row">
+      <span class="label">HUD 显示</span>
+      <label class="switch">
+        <input type="checkbox" id="toggleHud">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+  <div class="row">
+    <label>快捷键</label>
+    <input id="hotkey" type="text" placeholder="例如：Alt+H, Ctrl+Shift+X" />
+    <button id="btnApplyHotkey">应用</button>
+    <span class="hint" id="status">当前快捷键：读取中…</span>
+  </div>
+
+
+  <div class="row">
+    <label>画布预设</label>
+    <select id="preset">
+      <option value="1920x1080">1920 x 1080</option>
+      <option value="2560x1440">2560 x 1440</option>
+      <option value="3840x2160">3840 x 2160</option>
+      <option value="custom">自定义</option>
+    </select>
+    <label>宽</label><input id="canvasW" type="number" value="1920" />
+    <label>高</label><input id="canvasH" type="number" value="1080" />
+    <span class="hint">画布尺寸用于定位，HUD会按屏幕比例缩放。</span>
+  </div>
+
+  <div class="row">
+    <button id="btnAddImg">添加图片</button>
+    <input id="fileInput" type="file" accept="image/*" style="display:none" />
+    <button id="btnRemove">删除选中</button>
+    <button id="btnFront">置顶</button>
+    <button id="btnBack">置底</button>
+    <label style="margin-left:8px; width:auto"><input id="lockRatio" type="checkbox" checked /> 等比例缩放</label>
+  </div>
+
+  <div class="row">
+    <div style="margin-bottom:6px;">预设管理</div>
+    <!-- 预设选项卡 -->
+    <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+      <button id="btnLocalPresets" class="preset-tab active">本地预设</button>
+      <button id="btnXiaoyouPresets" class="preset-tab">小鱿预设</button>
+    </div>
+    
+    <!-- 本地预设面板 -->
+    <div id="localPresetsPanel">
+      <label>名称</label><input id="presetName" type="text" placeholder="输入预设名称" />
+      <button id="btnPresetSave">保存画布为预设</button>
+      <div class="preset-list" id="presetList"></div>
+    </div>
+    
+    <!-- 小鱿预设面板 -->
+    <div id="xiaoyouPresetsPanel" style="display: none;">
+      <div class="preset-list" id="xiaoyouPresetList"></div>
+      <div id="xiaoyouError" style="display: none; color: var(--ow-accent); padding: 8px; text-align: center;"></div>
+    </div>
+    
+    <span class="hint" id="presetInfo">—</span>
+  </div>
+
+    </aside>
+    <main class="workspace">
+      <div class="row workspace-toolbar">
+        <span class="label">参照背景</span>
+        <label class="switch">
+          <input type="checkbox" id="toggleRef">
+          <span class="slider"></span>
+        </label>
+        <span class="hint">拖拽/缩放图层以排版</span>
+      </div>
+      <div class="row">
+        <div id="canvasWrap">
+          <div id="canvas"></div>
+        </div>
+        <div class="row">
+          <div>图层列表</div>
+          <div id="layersList"></div>
+    </div>
+  </div>
+        <div class="statusbar" id="statusbar"></div>
+      </main>
+    </div>
+
+  <div class="row" id="propsRow">
+    <label>X</label><input id="propX" type="number" />
+    <label>Y</label><input id="propY" type="number" />
+    <label>宽</label><input id="propW" type="number" />
+    <label>高</label><input id="propH" type="number" />
+    <label>透明度</label><input id="propO" type="number" min="0" max="1" step="0.05" />
+    <button id="btnApplyProp">应用属性</button>
+    <span class="hint">选中图层后可编辑位置与尺寸。</span>
+  </div>
+
+  <!-- 赞赏支持模态框 -->
+  <div id="appreciationModal" class="modal" style="display: none;">
+    <div class="modal-content">
+      <span class="modal-close">&times;</span>
+      <h2>赞赏支持</h2>
+      <div class="modal-body">
+        <img src="../asset/appreciation.png" alt="赞赏码" class="appreciation-img" />
+        <p>如果这个工具对您有帮助，欢迎扫码赞赏支持开发者！</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let ipcRenderer;
+    try {
+      ipcRenderer = require('electron').ipcRenderer;
+    } catch (_) {
+      ipcRenderer = {
+        send: (...args) => console.log('[preview] ipc.send', ...args),
+        invoke: async (...args) => {
+          console.log('[preview] ipc.invoke', ...args);
+          if (args && args[0] === 'get-config') return { hotkey: 'Alt+H', mode: 'manual' };
+          return null;
+        },
+        on: () => {}
+      };
+    }
+
+    const toggleHud = document.getElementById('toggleHud');
+     const hotkeyInput = document.getElementById('hotkey');
+    const btnApplyHotkey = document.getElementById('btnApplyHotkey');
+    const statusEl = document.getElementById('status');
+
+    const presetSel = document.getElementById('preset');
+    const canvasWInput = document.getElementById('canvasW');
+    const canvasHInput = document.getElementById('canvasH');
+
+    const canvasWrap = document.getElementById('canvasWrap');
+    const canvas = document.getElementById('canvas');
+
+    const btnAddImg = document.getElementById('btnAddImg');
+    const fileInput = document.getElementById('fileInput');
+    const btnRemove = document.getElementById('btnRemove');
+    const btnFront = document.getElementById('btnFront');
+    const btnBack = document.getElementById('btnBack');
+    const lockRatio = document.getElementById('lockRatio');
+
+    const layersList = document.getElementById('layersList');
+    const presetName = document.getElementById('presetName');
+    const presetList = document.getElementById('presetList');
+    const btnPresetSave = document.getElementById('btnPresetSave');
+    const presetInfo = document.getElementById('presetInfo');
+    const btnThemeToggle = document.getElementById('btnThemeToggle');
+    const linkOfficial = document.getElementById('linkOfficial');
+    const linkAuthor = document.getElementById('linkAuthor');
+    const toggleRef = document.getElementById('toggleRef');
+    const statusbar = document.getElementById('statusbar');
+
+    let comp = { width: 1920, height: 1080, layers: [] };
+    let selectedId = null;
+    let moveable = null;
+    let applyTimer = null;
+    let toastTimer = null;
+
+    function scheduleApply() {
+      try { clearTimeout(applyTimer); } catch (_) {}
+      applyTimer = setTimeout(() => { ipcRenderer.send('apply-composition', comp); }, 60);
+    }
+    function showToast(msg, type = 'info') {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 1800);
+    }
+    function updateButtonStates() {
+      const hasSelLayer = !!selectedId;
+      const canSave = !!(presetName.value || '').trim();
+      btnRemove.disabled = !hasSelLayer;
+      btnFront.disabled = !hasSelLayer;
+      btnBack.disabled = !hasSelLayer;
+      btnPresetSave.disabled = !canSave;
+    }
+
+    function applyTheme(mode, silent = false) {
+      const isLight = mode === 'light';
+      document.body.classList.toggle('light', isLight);
+      try { localStorage.setItem('theme', mode); } catch (_) {}
+      if (!silent) showToast(isLight ? '已切换到白天模式' : '已切换到黑夜模式');
+      updateThemeButtons();
+    }
+    function updateThemeButtons() {
+      const isLight = document.body.classList.contains('light');
+      if (btnThemeToggle) {
+        btnThemeToggle.textContent = isLight ? '☀️' : '🌙';
+        btnThemeToggle.title = isLight ? '切换到夜间' : '切换到白天';
+      }
+    }
+    function openExternal(url) {
+      try { require('electron').shell.openExternal(url); }
+      catch (_) { window.open(url, '_blank'); }
+    }
+    linkOfficial && (linkOfficial.onclick = (e) => { e.preventDefault(); openExternal('https://ow.mapleqaq.top/'); });
+    linkAuthor && (linkAuthor.onclick = (e) => { e.preventDefault(); openExternal('https://space.bilibili.com/73687595'); });
+    btnThemeToggle && (btnThemeToggle.onclick = () => {
+      const isLight = document.body.classList.contains('light');
+      applyTheme(isLight ? 'dark' : 'light');
+    });
+
+    function getScale() {
+      const scaleX = parseFloat(canvas.dataset.scaleX || '1');
+      const scaleY = parseFloat(canvas.dataset.scaleY || '1');
+      return { scaleX, scaleY };
+    }
+
+    function updateCanvasViewSize() {
+      const workspaceEl = document.querySelector('.workspace');
+      const pad = 24; // 左右内边距余量
+      const maxW = 960; // 设计稿最大视口宽度
+      const minW = 560; // 下限，避免过小
+      const availW = Math.max(minW, Math.min(maxW, (workspaceEl ? workspaceEl.clientWidth : maxW) - pad));
+      const aspect = (comp.height || 1080) / (comp.width || 1920);
+      const viewW = Math.round(availW);
+      const viewH = Math.round(viewW * aspect);
+      canvasWrap.style.width = viewW + 'px';
+      canvasWrap.style.height = viewH + 'px';
+      canvas.style.width = viewW + 'px';
+      canvas.style.height = viewH + 'px';
+      canvas.dataset.scaleX = (comp.width / viewW);
+      canvas.dataset.scaleY = (comp.height / viewH);
+      renderLayers();
+    }
+
+    function renderLayers() {
+      canvas.innerHTML = '';
+      comp.layers.forEach(l => {
+        const el = document.createElement('div');
+        el.className = 'item' + (l.id === selectedId ? ' selected' : '');
+        const { scaleX, scaleY } = getScale();
+        el.style.left = (l.x / scaleX) + 'px';
+        el.style.top = (l.y / scaleY) + 'px';
+        el.style.width = (l.width / scaleX) + 'px';
+        el.style.height = (l.height / scaleY) + 'px';
+        el.style.opacity = (l.opacity == null ? 1 : l.opacity);
+        el.style.zIndex = String(l.zIndex || 0);
+        el.dataset.id = l.id;
+
+        // 在画布上点击选中图层
+        el.addEventListener('click', (e) => { e.stopPropagation(); selectLayer(l.id); });
+
+        const img = document.createElement('img');
+        img.src = l.src;
+        el.appendChild(img);
+        canvas.appendChild(el);
+      });
+      renderLayersList();
+      attachMoveable();
+    }
+
+    function renderLayersList() {
+      layersList.innerHTML = '';
+      comp.layers.forEach(l => {
+        const row = document.createElement('div');
+        row.textContent = `#${l.id} (${Math.round(l.x)},${Math.round(l.y)}) ${Math.round(l.width)}x${Math.round(l.height)}`;
+        row.className = l.id === selectedId ? 'active' : '';
+        row.onclick = () => selectLayer(l.id);
+        layersList.appendChild(row);
+      });
+      updateButtonStates();
+      updateStatusbar();
+    }
+
+    function updateStatusbar() {
+      if (!statusbar) return;
+      const sel = selectedId ? `选中: #${selectedId}` : '选中: 无';
+      statusbar.textContent = `画布: ${comp.width} x ${comp.height} ｜ 图层: ${comp.layers.length} ｜ ${sel}`;
+    }
+
+    function selectLayer(id) {
+      selectedId = id;
+      const l = comp.layers.find(x => x.id === id);
+      if (!l) return;
+      renderLayers();
+      updateButtonStates();
+    }
+
+    function addImageLayerFromFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const id = Date.now();
+        const img = new Image();
+        img.onload = () => {
+          const scale = 0.5; // 默认更大一些
+          const w = Math.round((img.width || 200) * scale);
+          const h = Math.round((img.height || 200) * scale);
+          const l = { id, src: reader.result, x: 40, y: 40, width: w, height: h, opacity: 1, zIndex: comp.layers.length };
+          comp.layers.push(l);
+          selectedId = id;
+          renderLayers();
+          scheduleApply();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    btnAddImg.onclick = () => fileInput.click();
+    fileInput.onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) addImageLayerFromFile(file);
+      fileInput.value = '';
+    };
+
+    canvas.addEventListener('dragover', (e) => { e.preventDefault(); });
+    canvas.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) addImageLayerFromFile(file);
+    });
+
+    // 点击空白处取消选中
+    canvas.addEventListener('click', (e) => {
+      if (e.target === canvas) {
+        selectedId = null;
+        if (moveable) { try { moveable.destroy(); } catch (_) {} moveable = null; }
+        renderLayers();
+        updateButtonStates();
+      }
+    });
+
+    btnRemove.onclick = () => {
+      if (!selectedId) return;
+      if (!confirm('确认删除选中图层？')) return;
+      comp.layers = comp.layers.filter(x => x.id !== selectedId);
+      selectedId = null;
+      if (moveable) { try { moveable.destroy(); } catch (_) {} moveable = null; }
+      renderLayers();
+      updateButtonStates();
+      scheduleApply();
+      showToast('已删除选中图层');
+    };
+
+    btnFront.onclick = () => {
+      const idx = comp.layers.findIndex(x => x.id === selectedId);
+      if (idx < 0) return;
+      const layers = comp.layers.slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+      const sel = layers.find(x => x.id === selectedId);
+      const others = layers.filter(x => x.id !== selectedId);
+      const ordered = [...others, sel];
+      ordered.forEach((layer, i) => {
+        const target = comp.layers.find(x => x.id === layer.id);
+        if (target) target.zIndex = i;
+      });
+      renderLayers();
+      scheduleApply();
+    };
+    btnBack.onclick = () => {
+      const idx = comp.layers.findIndex(x => x.id === selectedId);
+      if (idx < 0) return;
+      const layers = comp.layers.slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+      const sel = layers.find(x => x.id === selectedId);
+      const others = layers.filter(x => x.id !== selectedId);
+      const ordered = [sel, ...others];
+      ordered.forEach((layer, i) => {
+        const target = comp.layers.find(x => x.id === layer.id);
+        if (target) target.zIndex = i;
+      });
+      renderLayers();
+      scheduleApply();
+    };
+
+    function attachMoveable() {
+      if (moveable) { try { moveable.destroy(); } catch (_) {} moveable = null; }
+      if (!selectedId) return;
+      const targetEl = canvas.querySelector(`.item[data-id='${selectedId}']`);
+      if (!targetEl) return;
+      const rect = canvas.getBoundingClientRect();
+      const bounds = { left: 0, top: 0, right: rect.width, bottom: rect.height };
+      const { scaleX, scaleY } = getScale();
+
+      moveable = new Moveable(canvas, {
+        target: targetEl,
+        draggable: true,
+        resizable: true,
+        keepRatio: !!lockRatio.checked,
+        origin: false,
+        snappable: true,
+        bounds
+      });
+
+      moveable.on('drag', ({ target, left, top }) => {
+        target.style.left = left + 'px';
+        target.style.top = top + 'px';
+        const id = Number(target.dataset.id);
+        const l = comp.layers.find(x => x.id === id);
+        if (!l) return;
+        l.x = left * scaleX;
+        l.y = top * scaleY;
+        renderLayersList();
+        scheduleApply();
+      });
+
+      moveable.on('resize', ({ target, width, height, drag }) => {
+        target.style.width = width + 'px';
+        target.style.height = height + 'px';
+        target.style.left = drag.left + 'px';
+        target.style.top = drag.top + 'px';
+        const id = Number(target.dataset.id);
+        const l = comp.layers.find(x => x.id === id);
+        if (!l) return;
+        l.width = width * scaleX;
+        l.height = height * scaleY;
+        l.x = drag.left * scaleX;
+        l.y = drag.top * scaleY;
+        renderLayersList();
+        scheduleApply();
+      });
+
+      targetEl.classList.add('selected');
+    }
+
+    lockRatio.addEventListener('change', () => {
+      if (!moveable) return;
+      try { moveable.keepRatio = !!lockRatio.checked; } catch (_) {}
+    });
+
+    // 自动应用：画布尺寸变更
+    presetSel.addEventListener('change', () => {
+      const preset = presetSel.value;
+      if (preset !== 'custom') {
+        const [w, h] = preset.split('x').map(Number);
+        comp.width = w; comp.height = h;
+        canvasWInput.value = w; canvasHInput.value = h;
+      } else {
+        const w = Number(canvasWInput.value || 1920);
+        const h = Number(canvasHInput.value || 1080);
+        comp.width = w; comp.height = h;
+      }
+      updateCanvasViewSize();
+      scheduleApply();
+    });
+    canvasWInput.addEventListener('input', () => {
+      const w = Number(canvasWInput.value || 1920);
+      comp.width = w;
+      updateCanvasViewSize();
+      scheduleApply();
+    });
+    canvasHInput.addEventListener('input', () => {
+      const h = Number(canvasHInput.value || 1080);
+      comp.height = h;
+      updateCanvasViewSize();
+      scheduleApply();
+    });
+
+    // 控制HUD显示（滑块开关）
+     toggleHud && toggleHud.addEventListener('change', () => ipcRenderer.send('toggle-hud'));
+
+     // 工作区工具栏（参照背景滑块开关）
+      toggleRef && toggleRef.addEventListener('change', () => {
+        const on = toggleRef.checked;
+        canvas.classList.toggle('ref-on', on);
+        showToast(on ? '参照已打开' : '参照已关闭');
+      });
+     presetName && presetName.addEventListener('input', updateButtonStates);
+
+    // 预设管理逻辑
+    async function refreshPresetList() {
+      try {
+        const list = await ipcRenderer.invoke('list-presets');
+        presetList.innerHTML = '';
+        if (Array.isArray(list) && list.length) {
+          list.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'preset-row';
+            row.dataset.slug = item.slug;
+            const nameEl = document.createElement('span');
+            nameEl.className = 'name';
+            nameEl.textContent = item.name || item.slug;
+            const delBtn = document.createElement('button');
+            delBtn.className = 'del';
+            delBtn.textContent = '删除';
+            delBtn.title = `删除预设 ${item.slug}`;
+            row.appendChild(nameEl);
+            row.appendChild(delBtn);
+            row.addEventListener('click', () => loadPresetBySlug(item.slug));
+            delBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              if (!confirm(`确认删除预设“${item.slug}”？`)) return;
+              try {
+                const res = await ipcRenderer.invoke('delete-preset', item.slug);
+                if (res && res.ok) {
+                  showToast('已删除预设');
+                  await refreshPresetList();
+                } else {
+                  showToast('删除失败', 'error');
+                }
+              } catch (err) {
+                console.log('delete-preset error', err);
+                showToast('删除失败', 'error');
+              }
+            });
+            presetList.appendChild(row);
+          });
+          presetInfo.textContent = `共 ${list.length} 个预设（点击加载，右侧可删除）`;
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'preset-row';
+          empty.textContent = '暂无预设';
+          presetList.appendChild(empty);
+          presetInfo.textContent = '无预设';
+        }
+      } catch (e) {
+        console.log('list-presets error', e);
+        presetInfo.textContent = '预设列表读取失败';
+      }
+    }
+
+    async function loadPresetBySlug(slug) {
+      if (!slug) { presetInfo.textContent = '请选择要加载的预设'; return; }
+      try {
+        const loaded = await ipcRenderer.invoke('load-preset', slug);
+        if (loaded && loaded.width && loaded.height) {
+          comp = { width: loaded.width, height: loaded.height, layers: loaded.layers || [] };
+          selectedId = null;
+          updateCanvasViewSize();
+          renderLayers();
+          scheduleApply();
+          presetName.value = loaded.name || slug;
+          presetInfo.textContent = `已加载：${slug}`;
+          showToast('已加载预设');
+        } else {
+          presetInfo.textContent = '加载失败';
+          showToast('加载失败', 'error');
+        }
+      } catch (e) {
+        presetInfo.textContent = '加载失败';
+        showToast('加载失败', 'error');
+        console.log('load-preset error', e);
+      }
+    }
+
+    function collectComp() { return comp; }
+
+    btnPresetSave.onclick = async () => {
+      const name = (presetName.value || '').trim();
+      if (!name) { presetInfo.textContent = '请输入名称后保存'; return; }
+      try {
+        const res = await ipcRenderer.invoke('save-preset', { name, comp: collectComp() });
+        if (res && res.ok) {
+          presetInfo.textContent = `已保存：${res.slug}`;
+          await refreshPresetList();
+          showToast('保存成功');
+        } else {
+          presetInfo.textContent = '保存失败';
+          showToast('保存失败', 'error');
+        }
+      } catch (e) {
+        presetInfo.textContent = '保存失败';
+        showToast('保存失败', 'error');
+        console.log('save-preset error', e);
+      }
+    };
+
+    // 小鱿预设相关功能
+    const btnLocalPresets = document.getElementById('btnLocalPresets');
+    const btnXiaoyouPresets = document.getElementById('btnXiaoyouPresets');
+    const localPresetsPanel = document.getElementById('localPresetsPanel');
+    const xiaoyouPresetsPanel = document.getElementById('xiaoyouPresetsPanel');
+    const xiaoyouPresetList = document.getElementById('xiaoyouPresetList');
+    const xiaoyouError = document.getElementById('xiaoyouError');
+
+    // 切换预设选项卡
+    btnLocalPresets.onclick = () => {
+      btnLocalPresets.classList.add('active');
+      btnXiaoyouPresets.classList.remove('active');
+      localPresetsPanel.style.display = 'block';
+      xiaoyouPresetsPanel.style.display = 'none';
+    };
+
+    btnXiaoyouPresets.onclick = () => {
+      btnXiaoyouPresets.classList.add('active');
+      btnLocalPresets.classList.remove('active');
+      localPresetsPanel.style.display = 'none';
+      xiaoyouPresetsPanel.style.display = 'block';
+      refreshXiaoyouPresetList();
+    };
+
+    // 刷新小鱿预设列表
+    async function refreshXiaoyouPresetList() {
+      xiaoyouPresetList.innerHTML = '';
+      xiaoyouError.style.display = 'none';
+      
+      try {
+        const result = await ipcRenderer.invoke('list-xiaoyou-presets');
+        if (result.error) {
+          xiaoyouError.textContent = result.error;
+          xiaoyouError.style.display = 'block';
+          return;
+        }
+        
+        if (result.success && result.presets && result.presets.length > 0) {
+          result.presets.forEach(preset => {
+            const row = document.createElement('div');
+            row.className = 'preset-row';
+            
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'name';
+            nameSpan.textContent = preset.name;
+            row.appendChild(nameSpan);
+            
+            row.onclick = () => loadXiaoyouPreset(preset.filename);
+            xiaoyouPresetList.appendChild(row);
+          });
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'preset-row';
+          empty.textContent = '暂无小鱿预设';
+          xiaoyouPresetList.appendChild(empty);
+        }
+      } catch (e) {
+        console.log('list-xiaoyou-presets error', e);
+        xiaoyouError.textContent = '获取小鱿预设失败';
+        xiaoyouError.style.display = 'block';
+      }
+    }
+
+    // 加载小鱿预设
+    async function loadXiaoyouPreset(filename) {
+      if (!filename) return;
+      
+      try {
+        const result = await ipcRenderer.invoke('load-xiaoyou-preset', filename);
+        if (result.error) {
+          showToast(result.error, 'error');
+          return;
+        }
+        
+        if (result.success && result.preset) {
+          const preset = result.preset;
+          comp = { 
+            width: preset.width, 
+            height: preset.height, 
+            layers: preset.layers || [] 
+          };
+          selectedId = null;
+          updateCanvasViewSize();
+          renderLayers();
+          scheduleApply();
+          presetName.value = preset.name || filename;
+          presetInfo.textContent = `已加载小鱿预设：${preset.name}`;
+          showToast('已加载小鱿预设');
+        } else {
+          showToast('加载小鱿预设失败', 'error');
+        }
+      } catch (e) {
+        console.log('load-xiaoyou-preset error', e);
+        showToast('加载小鱿预设失败', 'error');
+      }
+    }
+
+    // 赞赏支持模态框功能
+    const appreciationModal = document.getElementById('appreciationModal');
+    const btnAppreciation = document.getElementById('btnAppreciation');
+    const modalClose = document.querySelector('.modal-close');
+
+    // 打开模态框
+    btnAppreciation.onclick = () => {
+      appreciationModal.style.display = 'block';
+    };
+
+    // 关闭模态框
+    modalClose.onclick = () => {
+      appreciationModal.style.display = 'none';
+    };
+
+    // 点击模态框背景关闭
+    window.onclick = (event) => {
+      if (event.target === appreciationModal) {
+        appreciationModal.style.display = 'none';
+      }
+    };
+
+
+
+
+    // 快捷键
+    hotkeyInput.readOnly = true;
+    hotkeyInput.placeholder = '按下组合键进行录入（选中此框后按键）';
+    
+    function mapKey(k) {
+      if (!k) return null;
+      const modifiers = ['Control','Shift','Alt','Meta'];
+      if (modifiers.includes(k)) return null;
+      if (/^f\d+$/i.test(k)) return k.toUpperCase();
+      if (k.length === 1) return k.toUpperCase();
+      const dict = {
+        ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+        Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Space: 'Space',
+        Tab: 'Tab', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+        Insert: 'Insert'
+      };
+      return dict[k] || null;
+    }
+    
+    function buildAcceleratorFromEvent(e) {
+      const mods = [];
+      if (e.ctrlKey) mods.push('Ctrl');
+      if (e.shiftKey) mods.push('Shift');
+      if (e.altKey) mods.push('Alt');
+      if (e.metaKey) mods.push('Super');
+      const key = mapKey(e.key);
+      if (!key) return null; // 只有修饰键时不生成
+      return [...mods, key].join('+');
+    }
+    
+    hotkeyInput.addEventListener('keydown', (e) => {
+      e.preventDefault(); // 阻止输入字符
+      const accel = buildAcceleratorFromEvent(e);
+      if (accel) {
+        hotkeyInput.value = accel;
+        statusEl.textContent = `当前快捷键：${accel}（待应用）`;
+      }
+    });
+
+    btnApplyHotkey.addEventListener('click', () => {
+      const accel = hotkeyInput.value.trim();
+      if (!accel) return;
+      ipcRenderer.send('set-hotkey', accel);
+      statusEl.textContent = `当前快捷键：${accel}（已应用）`;
+    });
+
+    (async function init() {
+      try {
+        const cfg = await ipcRenderer.invoke('get-config');
+        if (cfg && cfg.hotkey) {
+          hotkeyInput.value = cfg.hotkey;
+          statusEl.textContent = `当前快捷键：${cfg.hotkey}`;
+        } else {
+          statusEl.textContent = '当前快捷键：Alt+H（默认）';
+        }
+      } catch (_) {
+        statusEl.textContent = '当前快捷键：Alt+H（默认）';
+      }
+      updateCanvasViewSize();
+      await refreshPresetList();
+      updateButtonStates();
+      // 读取主题并应用（静默）
+      let savedTheme = 'dark';
+      try { savedTheme = localStorage.getItem('theme') || 'dark'; } catch (_) {}
+      applyTheme(savedTheme, true);
+      // 监听窗口尺寸变化以自适配画布
+      window.addEventListener('resize', updateCanvasViewSize);
+      // 创建 toast 容器（若不存在）
+      if (!document.getElementById('toast')) {
+        const d = document.createElement('div');
+        d.id = 'toast';
+        document.body.appendChild(d);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "name": "xiaoyou-hud",
+  "version": "0.0.2",
+  "description": "Electron overlay HUD for FPS games",
+  "main": "main.js",
+  "author": "",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+
+    "build:win": "electron-builder -w"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.9.1"
+  },
+  "build": {
+    "appId": "com.xiaoyou.hud",
+    "productName": "小鱿-HUD",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "renderer-control/**/*",
+      "renderer-hud/**/*",
+      "asset/**/*",
+      "skins/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "artifactName": "小鱿-HUD-${version}.exe",
+      "signAndEditExecutable": false,
+      "signDlls": false
+    }
+  }
+}

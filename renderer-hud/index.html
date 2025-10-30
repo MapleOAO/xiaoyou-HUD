@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>HUD Overlay</title>
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; }
+    #hud { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+    .layer { position: absolute; pointer-events: none; }
+    .layer img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <div id="hud"></div>
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    const hud = document.getElementById('hud');
+    let currentComp = null;
+
+    function clearHUD() {
+      while (hud.firstChild) hud.removeChild(hud.firstChild);
+    }
+
+    function renderComposition(comp) {
+      currentComp = comp;
+      clearHUD();
+      if (!comp || !comp.layers || !comp.width || !comp.height) return;
+
+      const screenW = window.screen.width;
+      const screenH = window.screen.height;
+      const scaleX = screenW / comp.width;
+      const scaleY = screenH / comp.height;
+
+      comp.layers.forEach((layer) => {
+        const el = document.createElement('div');
+        el.className = 'layer';
+        const x = (layer.x || 0) * scaleX;
+        const y = (layer.y || 0) * scaleY;
+        const w = (layer.width || 100) * scaleX;
+        const h = (layer.height || 100) * scaleY;
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.width = w + 'px';
+        el.style.height = h + 'px';
+        el.style.opacity = (layer.opacity == null ? 1 : layer.opacity);
+        el.style.zIndex = String(layer.zIndex || 0);
+
+        const img = document.createElement('img');
+        img.src = layer.src;
+        el.appendChild(img);
+        hud.appendChild(el);
+      });
+    }
+
+    ipcRenderer.on('HUD_COMPOSITION', (_evt, comp) => {
+      try { renderComposition(comp); } catch (_) {}
+    });
+  </script>
+</body>
+</html>
